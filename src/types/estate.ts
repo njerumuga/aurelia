@@ -18,6 +18,7 @@ export interface Property {
   amenities: string[];
   images: string[];
   video_url?: string;
+  videos?: string[];
   floorplan_url?: string;
   is_featured: boolean;
   is_off_market: boolean;

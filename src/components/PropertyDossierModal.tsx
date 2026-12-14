@@ -53,6 +53,7 @@ export const PropertyDossierModal: React.FC<PropertyDossierModalProps> = ({
 }) => {
   const [mediaMode, setMediaMode] = useState<'photos' | 'video' | 'floorplan'>('photos');
   const [activeImage, setActiveImage] = useState(0);
+  const [activeVideo, setActiveVideo] = useState(0);
   const [downPaymentPct, setDownPaymentPct] = useState(30);
   const [tenureYears, setTenureYears] = useState(15);
   const [interestRate, setInterestRate] = useState(11.5);
@@ -102,7 +103,9 @@ export const PropertyDossierModal: React.FC<PropertyDossierModalProps> = ({
     `Greetings ${brand.brandPrimary} ${brand.brandSecondary} Concierge, I would like a private dossier and viewing arrangement for ${property.title} (${property.location}).`
   );
 
-  const embedUrl = property.video_url ? getEmbedVideoUrl(property.video_url) : null;
+  const allVideos = property.videos && property.videos.length > 0 ? property.videos : property.video_url ? [property.video_url] : [];
+  const currentVideo = allVideos[activeVideo] || allVideos[0] || '';
+  const embedUrl = currentVideo ? getEmbedVideoUrl(currentVideo) : null;
 
   return (
     <div className="fixed inset-0 z-50 bg-[#0F2922]/80 backdrop-blur-md overflow-y-auto">
@@ -148,7 +151,7 @@ export const PropertyDossierModal: React.FC<PropertyDossierModalProps> = ({
                 <ImageIcon className="w-3.5 h-3.5" /> Photography ({property.images.length})
               </button>
 
-              {property.video_url && (
+              {allVideos.length > 0 && (
                 <button
                   onClick={() => setMediaMode('video')}
                   className={`px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.22em] flex items-center gap-2 border ${
@@ -157,7 +160,7 @@ export const PropertyDossierModal: React.FC<PropertyDossierModalProps> = ({
                       : 'bg-[#FDFCFA] border-[#DCD7CD] text-[#575E5B]'
                   }`}
                 >
-                  <Video className="w-3.5 h-3.5 text-[#9E6B43]" /> Architectural Film / Drone Tour
+                  <Video className="w-3.5 h-3.5 text-[#9E6B43]" /> Architectural Films ({allVideos.length})
                 </button>
               )}
 
@@ -205,18 +208,37 @@ export const PropertyDossierModal: React.FC<PropertyDossierModalProps> = ({
               </div>
             )}
 
-            {mediaMode === 'video' && property.video_url && (
-              <div className="aspect-[16/9] bg-black border border-[#DCD7CD] overflow-hidden">
-                {embedUrl ? (
-                  <iframe
-                    src={embedUrl}
-                    title={property.title}
-                    className="w-full h-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                ) : (
-                  <video src={property.video_url} controls className="w-full h-full object-cover" />
+            {mediaMode === 'video' && allVideos.length > 0 && (
+              <div className="space-y-4">
+                <div className="aspect-[16/9] bg-black border border-[#DCD7CD] overflow-hidden">
+                  {embedUrl ? (
+                    <iframe
+                      src={embedUrl}
+                      title={property.title}
+                      className="w-full h-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <video src={currentVideo} controls className="w-full h-full object-cover" />
+                  )}
+                </div>
+                {allVideos.length > 1 && (
+                  <div className="flex flex-wrap gap-3">
+                    {allVideos.map((_, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setActiveVideo(idx)}
+                        className={`px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.2em] border ${
+                          activeVideo === idx
+                            ? 'bg-[#0F2922] text-white border-[#0F2922]'
+                            : 'bg-[#FDFCFA] border-[#DCD7CD] text-[#0F2922]'
+                        }`}
+                      >
+                        Film #{idx + 1}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}

@@ -17,6 +17,7 @@ import {
   Edit3,
   FileText,
   ArrowUp,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   CurrencyCode,
@@ -61,6 +62,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
   const [tab, setTab] = useState<'portfolio' | 'inquiries' | 'submissions' | 'branding'>('portfolio');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -78,7 +80,8 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
   );
   const [images, setImages] = useState<string[]>([]);
   const [newPhotoUrl, setNewPhotoUrl] = useState('');
-  const [videoUrl, setVideoUrl] = useState('');
+  const [videos, setVideos] = useState<string[]>([]);
+  const [newVideoUrl, setNewVideoUrl] = useState('');
   const [floorplanUrl, setFloorplanUrl] = useState('');
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [isOffMarket, setIsOffMarket] = useState(false);
@@ -86,39 +89,64 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
   const [brandForm, setBrandForm] = useState<BrandConfig>(brand);
   const [brandSaved, setBrandSaved] = useState(false);
 
-  const uploadSingleFile = async (file: File, prefix = 'media'): Promise<string> => {
-    if (isSupabaseConfigured && supabase) {
-      const ext = file.name.split('.').pop();
-      const fileName = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-      const { error } = await supabase.storage
-        .from('estate-media')
-        .upload(fileName, file, { upsert: true });
-      if (!error) {
-        const { data } = supabase.storage.from('estate-media').getPublicUrl(fileName);
-        return data.publicUrl;
-      }
+  const uploadSingleFile = async (file: File, prefix = 'media'): Promise<string | null> => {
+    if (!isSupabaseConfigured || !supabase) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Supabase environment variables are missing on this deployment. Add VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY in Vercel and redeploy.',
+      });
+      return null;
     }
-    return URL.createObjectURL(file);
+
+    const ext = file.name.split('.').pop();
+    const fileName = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+    const { error } = await supabase.storage
+      .from('estate-media')
+      .upload(fileName, file, { upsert: true });
+
+    if (error) {
+      setStatusMessage({
+        type: 'error',
+        text: `Storage upload failed: ${error.message}. Ensure you logged in with your Supabase Admin email and ran the storage SQL policy.`,
+      });
+      return null;
+    }
+
+    const { data } = supabase.storage.from('estate-media').getPublicUrl(fileName);
+    return data.publicUrl;
   };
 
   const handleMultiPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
     setUploadingMedia(true);
+    setStatusMessage(null);
     const uploaded: string[] = [];
     for (const file of Array.from(files)) {
-      uploaded.push(await uploadSingleFile(file, 'photo'));
+      const url = await uploadSingleFile(file, 'photo');
+      if (url) uploaded.push(url);
     }
-    setImages((prev) => [...prev, ...uploaded]);
+    if (uploaded.length > 0) {
+      setImages((prev) => [...prev, ...uploaded]);
+      setStatusMessage({ type: 'success', text: `Uploaded ${uploaded.length} photo(s) to cloud storage.` });
+    }
     setUploadingMedia(false);
   };
 
-  const handleVideoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleMultiVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
     setUploadingMedia(true);
-    const url = await uploadSingleFile(file, 'video');
-    setVideoUrl(url);
+    setStatusMessage(null);
+    const uploaded: string[] = [];
+    for (const file of Array.from(files)) {
+      const url = await uploadSingleFile(file, 'video');
+      if (url) uploaded.push(url);
+    }
+    if (uploaded.length > 0) {
+      setVideos((prev) => [...prev, ...uploaded]);
+      setStatusMessage({ type: 'success', text: `Uploaded ${uploaded.length} video(s) to cloud storage.` });
+    }
     setUploadingMedia(false);
   };
 
@@ -127,12 +155,13 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
     if (!file) return;
     setUploadingMedia(true);
     const url = await uploadSingleFile(file, 'floorplan');
-    setFloorplanUrl(url);
+    if (url) setFloorplanUrl(url);
     setUploadingMedia(false);
   };
 
   const openNewForm = () => {
     setEditingId(null);
+    setStatusMessage(null);
     setTitle('');
     setSubtitle('');
     setCategory('sale');
@@ -146,7 +175,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
     setDescription('');
     setAmenitiesText('Heated Infinity Pool, Solar Microgrid, Wine Cellar, Staff Quarters');
     setImages([]);
-    setVideoUrl('');
+    setVideos([]);
     setFloorplanUrl('');
     setIsOffMarket(false);
     setShowForm(true);
@@ -154,6 +183,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
 
   const openEditForm = (p: Property) => {
     setEditingId(p.id);
+    setStatusMessage(null);
     setTitle(p.title);
     setSubtitle(p.subtitle || '');
     setCategory(p.category);
@@ -167,7 +197,8 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
     setDescription(p.description);
     setAmenitiesText(p.amenities.join(', '));
     setImages(p.images || []);
-    setVideoUrl(p.video_url || '');
+    const existingVideos = p.videos && p.videos.length > 0 ? p.videos : p.video_url ? [p.video_url] : [];
+    setVideos(existingVideos);
     setFloorplanUrl(p.floorplan_url || '');
     setIsOffMarket(p.is_off_market);
     setShowForm(true);
@@ -176,12 +207,15 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
 
   const handleSubmitProperty = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanImages = images.filter((u) => !u.startsWith('blob:'));
+    const cleanVideos = videos.filter((u) => !u.startsWith('blob:'));
+
     const finalImages =
-      images.length > 0
-        ? images
+      cleanImages.length > 0
+        ? cleanImages
         : ['https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1800&q=85'];
 
-    const payload = {
+    const payload: Omit<Property, 'id'> = {
       title,
       subtitle,
       category,
@@ -195,8 +229,9 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
       description,
       amenities: amenitiesText.split(',').map((s) => s.trim()).filter(Boolean),
       images: finalImages,
-      video_url: videoUrl || undefined,
-      floorplan_url: floorplanUrl || undefined,
+      videos: cleanVideos,
+      video_url: cleanVideos[0] || undefined,
+      floorplan_url: floorplanUrl && !floorplanUrl.startsWith('blob:') ? floorplanUrl : undefined,
       is_featured: true,
       is_off_market: isOffMarket,
       completion_date: category === 'off-plan' ? 'Q3 2027' : 'Immediate Occupancy',
@@ -216,10 +251,19 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
 
   return (
     <section className="max-w-[1440px] mx-auto px-6 md:px-12 py-14 space-y-10">
+      {!isSupabaseConfigured && (
+        <div className="p-4 bg-amber-50 border border-amber-400 text-amber-950 text-xs flex items-center gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
+          <span>
+            <strong>Local Demo Mode:</strong> Supabase keys are not detected in this build. Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in Vercel Environment Variables and redeploy so changes persist permanently.
+          </span>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-end justify-between gap-6 border-b border-[#DCD7CD] pb-8">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.32em] text-[#9E6B43]">
-            Executive Vault • Authenticated Session
+            Executive Vault • {isSupabaseConfigured ? 'Live Cloud Connected' : 'Local Session'}
           </p>
           <h1 className="font-serif text-4xl md:text-5xl text-[#0F2922] mt-2 font-medium">
             Command Center
@@ -280,11 +324,23 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
         ))}
       </div>
 
+      {statusMessage && (
+        <div
+          className={`p-4 border text-xs ${
+            statusMessage.type === 'error'
+              ? 'bg-red-50 border-red-400 text-red-900'
+              : 'bg-emerald-50 border-emerald-500 text-emerald-950'
+          }`}
+        >
+          {statusMessage.text}
+        </div>
+      )}
+
       {tab === 'portfolio' && (
         <div className="space-y-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-sm text-[#575E5B]">
-              Upload JPG/PNG photos, architectural floorplans, or MP4 walkthrough videos from your computer or paste links.
+              Upload multiple JPG/PNG photos, multiple walkthrough videos, and architectural floorplans.
             </p>
             <button
               onClick={() => (showForm ? setShowForm(false) : openNewForm())}
@@ -396,21 +452,18 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                       type="number"
                       value={bedrooms}
                       onChange={(e) => setBedrooms(e.target.value)}
-                      title="Bedrooms"
                       className="w-full bg-[#F7F5F0] border border-[#DCD7CD] px-2 py-3 text-xs"
                     />
                     <input
                       type="number"
                       value={bathrooms}
                       onChange={(e) => setBathrooms(e.target.value)}
-                      title="Bathrooms"
                       className="w-full bg-[#F7F5F0] border border-[#DCD7CD] px-2 py-3 text-xs"
                     />
                     <input
                       type="number"
                       value={sqm}
                       onChange={(e) => setSqm(e.target.value)}
-                      title="Area m²"
                       className="w-full bg-[#F7F5F0] border border-[#DCD7CD] px-2 py-3 text-xs"
                     />
                     <input
@@ -418,14 +471,13 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                       step="0.05"
                       value={acres}
                       onChange={(e) => setAcres(e.target.value)}
-                      title="Acres"
                       className="w-full bg-[#F7F5F0] border border-[#DCD7CD] px-2 py-3 text-xs"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* 1. Multi-Photo Uploader (.jpg, .png, .webp + URLs) */}
+              {/* 1. Multi-Photo Uploader */}
               <div className="p-5 bg-[#F7F5F0] border border-[#DCD7CD] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
@@ -433,7 +485,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                       1. Residence Photo Gallery ({images.length} Photos • .JPG / .PNG / .WEBP)
                     </p>
                     <p className="text-xs text-[#575E5B]">
-                      Upload multiple photos from your computer or paste direct links. First image is the Cover Photo.
+                      Select multiple photos at once or add multiple image links.
                     </p>
                   </div>
                   <label className="cursor-pointer px-4 py-2.5 bg-[#0F2922] text-[#F7F5F0] hover:bg-[#9E6B43] text-[10px] font-semibold uppercase tracking-[0.22em] flex items-center gap-2">
@@ -453,7 +505,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                   <input
                     value={newPhotoUrl}
                     onChange={(e) => setNewPhotoUrl(e.target.value)}
-                    placeholder="Or paste an image / .png link here..."
+                    placeholder="Paste an image / .png link here..."
                     className="flex-1 bg-[#FDFCFA] border border-[#DCD7CD] px-3 py-2 text-xs"
                   />
                   <button
@@ -473,7 +525,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                 {images.length > 0 && (
                   <div className="flex flex-wrap gap-3 pt-2">
                     {images.map((img, idx) => (
-                      <div key={idx} className="relative w-28 h-20 border border-[#DCD7CD] bg-white group">
+                      <div key={idx} className="relative w-28 h-20 border border-[#DCD7CD] bg-white">
                         <img src={img} alt="" className="w-full h-full object-cover" />
                         {idx === 0 && (
                           <span className="absolute bottom-0 left-0 right-0 bg-[#0F2922]/90 text-white text-[8px] text-center uppercase tracking-widest py-0.5">
@@ -489,7 +541,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                               const [picked] = copy.splice(idx, 1);
                               setImages([picked, ...copy]);
                             }}
-                            className="absolute bottom-1 left-1 bg-[#0F2922] text-white p-1 opacity-85 hover:opacity-100"
+                            className="absolute bottom-1 left-1 bg-[#0F2922] text-white p-1"
                           >
                             <ArrowUp className="w-2.5 h-2.5" />
                           </button>
@@ -507,53 +559,95 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                 )}
               </div>
 
-              {/* 2. Video Tour + 3. Architectural Floorplan (.PNG) */}
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="p-5 bg-[#F7F5F0] border border-[#DCD7CD] space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0F2922] flex items-center gap-1.5">
-                      <Video className="w-4 h-4 text-[#9E6B43]" /> 2. Video Tour (.MP4 or Link)
+              {/* 2. Multi-Video Tour Uploader */}
+              <div className="p-5 bg-[#F7F5F0] border border-[#DCD7CD] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#0F2922] flex items-center gap-1.5">
+                      <Video className="w-4 h-4 text-[#9E6B43]" /> 2. Video Tours & Drone Films ({videos.length} Videos)
                     </p>
-                    <label className="cursor-pointer px-3 py-1.5 bg-[#0F2922] text-[#F7F5F0] text-[9px] font-semibold uppercase tracking-[0.2em] flex items-center gap-1.5">
-                      <Upload className="w-3 h-3" /> Upload Video
-                      <input
-                        type="file"
-                        accept="video/mp4,video/*"
-                        onChange={handleVideoFileUpload}
-                        className="hidden"
-                      />
-                    </label>
+                    <p className="text-xs text-[#575E5B]">
+                      Upload multiple .MP4 walkthrough videos or add multiple YouTube / Vimeo links.
+                    </p>
                   </div>
-                  <input
-                    value={videoUrl}
-                    onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="Paste YouTube, Vimeo, or MP4 video URL..."
-                    className="w-full bg-[#FDFCFA] border border-[#DCD7CD] px-3 py-2 text-xs"
-                  />
+                  <label className="cursor-pointer px-4 py-2.5 bg-[#0F2922] text-[#F7F5F0] hover:bg-[#9E6B43] text-[10px] font-semibold uppercase tracking-[0.22em] flex items-center gap-2">
+                    <Upload className="w-3.5 h-3.5" /> Upload Videos (.MP4)
+                    <input
+                      type="file"
+                      multiple
+                      accept="video/mp4,video/*"
+                      onChange={handleMultiVideoUpload}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
 
-                <div className="p-5 bg-[#F7F5F0] border border-[#DCD7CD] space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0F2922] flex items-center gap-1.5">
-                      <FileText className="w-4 h-4 text-[#9E6B43]" /> 3. Floorplan (.PNG / .JPG)
-                    </p>
-                    <label className="cursor-pointer px-3 py-1.5 bg-[#0F2922] text-[#F7F5F0] text-[9px] font-semibold uppercase tracking-[0.2em] flex items-center gap-1.5">
-                      <Upload className="w-3 h-3" /> Upload .PNG
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/*"
-                        onChange={handleFloorplanUpload}
-                        className="hidden"
-                      />
-                    </label>
-                  </div>
+                <div className="flex gap-2">
                   <input
-                    value={floorplanUrl}
-                    onChange={(e) => setFloorplanUrl(e.target.value)}
-                    placeholder="Or paste floorplan .png / .jpg URL..."
-                    className="w-full bg-[#FDFCFA] border border-[#DCD7CD] px-3 py-2 text-xs"
+                    value={newVideoUrl}
+                    onChange={(e) => setNewVideoUrl(e.target.value)}
+                    placeholder="Paste YouTube, Vimeo, or MP4 video URL..."
+                    className="flex-1 bg-[#FDFCFA] border border-[#DCD7CD] px-3 py-2 text-xs"
                   />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (newVideoUrl.trim()) {
+                        setVideos((prev) => [...prev, newVideoUrl.trim()]);
+                        setNewVideoUrl('');
+                      }
+                    }}
+                    className="px-4 py-2 border border-[#0F2922] text-[10px] font-semibold uppercase tracking-[0.2em]"
+                  >
+                    Add Video Link
+                  </button>
                 </div>
+
+                {videos.length > 0 && (
+                  <div className="space-y-2">
+                    {videos.map((v, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-3 p-2.5 bg-[#FDFCFA] border border-[#DCD7CD] text-xs"
+                      >
+                        <span className="truncate font-mono text-[11px] text-[#0F2922]">
+                          Film #{idx + 1}: {v}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setVideos((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-red-600 hover:text-red-800 p-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Architectural Floorplan (.PNG) */}
+              <div className="p-5 bg-[#F7F5F0] border border-[#DCD7CD] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0F2922] flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-[#9E6B43]" /> 3. Architectural Floorplan (.PNG / .JPG)
+                  </p>
+                  <label className="cursor-pointer px-4 py-2 bg-[#0F2922] text-[#F7F5F0] text-[10px] font-semibold uppercase tracking-[0.2em] flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" /> Upload .PNG
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/*"
+                      onChange={handleFloorplanUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <input
+                  value={floorplanUrl}
+                  onChange={(e) => setFloorplanUrl(e.target.value)}
+                  placeholder="Or paste floorplan .png / .jpg URL..."
+                  className="w-full bg-[#FDFCFA] border border-[#DCD7CD] px-3 py-2 text-xs"
+                />
               </div>
 
               <div>
@@ -595,7 +689,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                   type="submit"
                   className="px-8 py-4 bg-[#0F2922] text-[#F7F5F0] hover:bg-[#9E6B43] text-[11px] font-semibold uppercase tracking-[0.26em]"
                 >
-                  {editingId ? 'Save Changes' : 'Publish Residence'}
+                  {editingId ? 'Save Changes to Database' : 'Publish Residence'}
                 </button>
               </div>
             </form>
@@ -613,63 +707,65 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFECE6] text-sm">
-                {properties.map((p) => (
-                  <tr key={p.id} className="hover:bg-[#F7F5F0]">
-                    <td className="p-5 flex items-center gap-4">
-                      <img src={p.images[0]} alt="" className="w-16 h-12 object-cover border border-[#DCD7CD]" />
-                      <div>
-                        <p className="font-serif text-xl text-[#0F2922] font-medium">{p.title}</p>
-                        <p className="text-xs text-[#575E5B]">{p.location}</p>
-                      </div>
-                    </td>
-                    <td className="p-5 text-xs text-[#575E5B]">
-                      {p.images.length} Photos {p.video_url ? '• Video' : ''} {p.floorplan_url ? '• Floorplan' : ''}
-                    </td>
-                    <td className="p-5 font-medium text-[#0F2922]">
-                      {formatEstatePrice(p.price_kes, currency, p.category)}
-                    </td>
-                    <td className="p-5">
-                      <div className="flex items-center gap-2">
+                {properties.map((p) => {
+                  const vidCount = p.videos?.length || (p.video_url ? 1 : 0);
+                  return (
+                    <tr key={p.id} className="hover:bg-[#F7F5F0]">
+                      <td className="p-5 flex items-center gap-4">
+                        <img src={p.images[0]} alt="" className="w-16 h-12 object-cover border border-[#DCD7CD]" />
+                        <div>
+                          <p className="font-serif text-xl text-[#0F2922] font-medium">{p.title}</p>
+                          <p className="text-xs text-[#575E5B]">{p.location}</p>
+                        </div>
+                      </td>
+                      <td className="p-5 text-xs text-[#575E5B]">
+                        {p.images.length} Photos • {vidCount} Video(s) {p.floorplan_url ? '• Floorplan' : ''}
+                      </td>
+                      <td className="p-5 font-medium text-[#0F2922]">
+                        {formatEstatePrice(p.price_kes, currency, p.category)}
+                      </td>
+                      <td className="p-5">
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => onTogglePropertyFlag(p.id, 'is_featured')}
+                            className={`px-3 py-1 text-[10px] uppercase tracking-[0.2em] border flex items-center gap-1 ${
+                              p.is_featured
+                                ? 'border-[#0F2922] text-[#0F2922] font-semibold'
+                                : 'border-[#DCD7CD] text-[#575E5B]'
+                            }`}
+                          >
+                            <Star className="w-3 h-3" /> Featured
+                          </button>
+                          <button
+                            onClick={() => onTogglePropertyFlag(p.id, 'is_off_market')}
+                            className={`px-3 py-1 text-[10px] uppercase tracking-[0.2em] border flex items-center gap-1 ${
+                              p.is_off_market
+                                ? 'bg-[#9E6B43] text-white border-[#9E6B43] font-semibold'
+                                : 'border-[#DCD7CD] text-[#575E5B]'
+                            }`}
+                          >
+                            {p.is_off_market ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                            {p.is_off_market ? 'Off-Market' : 'Public'}
+                          </button>
+                        </div>
+                      </td>
+                      <td className="p-5 text-right space-x-2">
                         <button
-                          onClick={() => onTogglePropertyFlag(p.id, 'is_featured')}
-                          className={`px-3 py-1 text-[10px] uppercase tracking-[0.2em] border flex items-center gap-1 ${
-                            p.is_featured
-                              ? 'border-[#0F2922] text-[#0F2922] font-semibold'
-                              : 'border-[#DCD7CD] text-[#575E5B]'
-                          }`}
+                          onClick={() => openEditForm(p)}
+                          className="px-3 py-1.5 border border-[#0F2922] text-[#0F2922] hover:bg-[#0F2922] hover:text-white text-[10px] uppercase tracking-widest inline-flex items-center gap-1"
                         >
-                          <Star className="w-3 h-3" /> Featured
+                          <Edit3 className="w-3 h-3" /> Edit
                         </button>
                         <button
-                          onClick={() => onTogglePropertyFlag(p.id, 'is_off_market')}
-                          className={`px-3 py-1 text-[10px] uppercase tracking-[0.2em] border flex items-center gap-1 ${
-                            p.is_off_market
-                              ? 'bg-[#9E6B43] text-white border-[#9E6B43] font-semibold'
-                              : 'border-[#DCD7CD] text-[#575E5B]'
-                          }`}
+                          onClick={() => onDeleteProperty(p.id)}
+                          className="p-2 text-[#575E5B] hover:text-red-600 align-middle"
                         >
-                          {p.is_off_market ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                          {p.is_off_market ? 'Off-Market' : 'Public'}
+                          <Trash2 className="w-4 h-4" />
                         </button>
-                      </div>
-                    </td>
-                    <td className="p-5 text-right space-x-2">
-                      <button
-                        onClick={() => openEditForm(p)}
-                        title="Edit Residence & Media"
-                        className="px-3 py-1.5 border border-[#0F2922] text-[#0F2922] hover:bg-[#0F2922] hover:text-white text-[10px] uppercase tracking-widest inline-flex items-center gap-1"
-                      >
-                        <Edit3 className="w-3 h-3" /> Edit
-                      </button>
-                      <button
-                        onClick={() => onDeleteProperty(p.id)}
-                        className="p-2 text-[#575E5B] hover:text-red-600 align-middle"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -779,7 +875,7 @@ export const AdminCommandCenter: React.FC<AdminCommandCenterProps> = ({
                     const file = e.target.files?.[0];
                     if (file) {
                       const url = await uploadSingleFile(file, 'hero');
-                      setBrandForm({ ...brandForm, heroImageUrl: url });
+                      if (url) setBrandForm({ ...brandForm, heroImageUrl: url });
                     }
                   }}
                   className="hidden"

@@ -41,7 +41,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
                 ? 'Private Lease'
                 : 'Acquisition'}
             </span>
-            {property.video_url && (
+            {((property.videos && property.videos.length > 0) || property.video_url) && (
               <span className="px-2.5 py-1 bg-[#0F2922] text-[#F7F5F0] text-[9px] uppercase tracking-[0.2em] flex items-center gap-1">
                 <Video className="w-3 h-3 text-[#B8835A]" /> Film
               </span>
