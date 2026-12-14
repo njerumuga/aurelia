@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #F7F5F0;
+    color: #1A1F1D;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #EFECE6; }
+  ::-webkit-scrollbar-thumb { background: #C5BEB2; }
+  ::-webkit-scrollbar-thumb:hover { background: #0F2922; }
+}
