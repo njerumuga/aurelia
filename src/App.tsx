@@ -70,9 +70,10 @@ export function App() {
   const [legacySent, setLegacySent] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
+    const client = supabase;
+    if (!isSupabaseConfigured || !client) return;
     const loadSupabaseData = async () => {
-      const { data: propsData } = await supabase
+      const { data: propsData } = await client
         .from('properties')
         .select('*')
         .order('created_at', { ascending: false });
