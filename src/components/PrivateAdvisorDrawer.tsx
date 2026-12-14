@@ -67,13 +67,13 @@ export const PrivateAdvisorDrawer: React.FC<PrivateAdvisorDrawerProps> = ({
     <>
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-6 right-6 z-40 px-5 py-3.5 bg-[#0F2922] text-[#F7F5F0] border border-[#B8835A]/60 shadow-2xl hover:bg-[#9E6B43] transition-all flex items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.25em]"
+        className="fixed bottom-6 left-6 z-40 px-5 py-3.5 bg-[#0F2922] text-[#F7F5F0] border border-[#B8835A]/60 shadow-2xl hover:bg-[#9E6B43] transition-all flex items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.25em]"
       >
         <Sparkles className="w-4 h-4 text-[#D9A773]" /> Private Advisor
       </button>
 
       {open && (
-        <div className="fixed bottom-6 right-6 z-50 w-[360px] sm:w-[410px] bg-[#F7F5F0] border-2 border-[#0F2922] shadow-2xl flex flex-col max-h-[80vh]">
+        <div className="fixed bottom-6 left-6 z-50 w-[360px] sm:w-[410px] bg-[#F7F5F0] border-2 border-[#0F2922] shadow-2xl flex flex-col max-h-[80vh]">
           <div className="bg-[#0F2922] text-[#F7F5F0] px-5 py-4 flex items-center justify-between">
             <div>
               <p className="text-[9px] uppercase tracking-[0.28em] text-[#D9A773]">24/7 Concierge Intelligence</p>
